@@ -84,21 +84,21 @@ C:\Users\FUTURE MAX\Documents\deepseek-harness\default-workspace\dsh-plain-plugi
 3. 文件名（注意路径要带斜杠）填：
 
 ```
-data/plugins/<你的GitHub用户名>__dsh-plain-plugin-desc.yml
+data/plugins/FUTURE-LGM__dsh-plain-plugin-desc.yml
 ```
 
 例如用户名是 `laoganma-future`，就填 `data/plugins/laoganma-future__dsh-plain-plugin-desc.yml`。
 
-4. 内容整段粘贴（把两处 `<你的GitHub用户名>` 换掉）：
+4. 内容整段粘贴（把两处 `FUTURE-LGM` 换掉）：
 
 ```yaml
-url: https://github.com/<你的GitHub用户名>/dsh-plain-plugin-desc
-name: <你的GitHub用户名>/dsh-plain-plugin-desc
+url: https://github.com/FUTURE-LGM/dsh-plain-plugin-desc
+name: FUTURE-LGM/dsh-plain-plugin-desc
 category: ui
 description:
   en: "Replaces every installed plugin's blurb with one short plain-Chinese sentence, switchable on and off. Made by 老干妈-未来."
   zh: "把已安装插件的介绍换成一句中文大白话精简说明，可随时开关。制作人：老干妈-未来。"
-tarball: https://github.com/<你的GitHub用户名>/dsh-plain-plugin-desc/releases/latest/download/dsh-plain-plugin-desc.tgz
+tarball: https://github.com/FUTURE-LGM/dsh-plain-plugin-desc/releases/latest/download/dsh-plain-plugin-desc.tgz
 ```
 
 5. 点 **Commit changes**（提交到你 fork 的 main 就行）
