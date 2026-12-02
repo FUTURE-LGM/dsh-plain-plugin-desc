@@ -112,6 +112,21 @@ check('unknown text passes through', locale.resolveText('hello'), 'hello');
 check('non-string passes through', locale.resolveText({ en: 'hello' }), 'hello');
 check('whitespace variant matches', locale.resolveText(`  ${KEY}  `), CN);
 
+// Runtime dictionary: what the Host injects for plugins installed after the
+// curated dictionary was generated.
+const RUNTIME_KEY = 'Some brand-new plugin description.';
+const RUNTIME_CN = '新插件的中文说明。';
+globalThis.window.__PLAIN_PLUGIN_DESC__ = {
+  dict: { [RUNTIME_KEY]: RUNTIME_CN },
+  translated: 1,
+  scanned: 2,
+  updatedAt: Date.now(),
+};
+check('runtime dictionary translates new plugins', locale.resolveText(RUNTIME_KEY), RUNTIME_CN);
+check('runtime whitespace variant matches', locale.resolveText(` ${RUNTIME_KEY} `), RUNTIME_CN);
+check('curated dictionary still wins', locale.resolveText(KEY), CN);
+check('runtime dictionary does not swallow unknown text', locale.resolveText('hello'), 'hello');
+
 // Render the panel through the slot registration and flip its switch.
 
 function findSwitch(node) {

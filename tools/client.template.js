@@ -76,6 +76,21 @@ window.__ModuleLoader__.load({
       return value;
     }
 
+    // ---- runtime dictionary ------------------------------------------------
+    // The Host half scans the installed packages on disk and publishes what it
+    // found as a global before this module runs. It is what makes a plugin
+    // installed *after* this bundle was built show up in Chinese.
+    const RUNTIME_KEY = '__PLAIN_PLUGIN_DESC__';
+    function runtime() {
+      const value = typeof window === 'undefined' ? undefined : window[RUNTIME_KEY];
+      return value && typeof value === 'object' ? value : undefined;
+    }
+    function runtimeDict() {
+      const value = runtime();
+      const dict = value && value.dict;
+      return dict && typeof dict === 'object' ? dict : {};
+    }
+
     // ---- rewrite -----------------------------------------------------------
     function toPlain(text) {
       if (!enabled || typeof text !== 'string' || text.length === 0) return text;
@@ -86,6 +101,9 @@ window.__ModuleLoader__.load({
         const hit = DICT[trimmed];
         if (hit !== undefined) return hit;
       }
+      const runtime = runtimeDict();
+      const auto = runtime[text] ?? runtime[trimmed];
+      if (typeof auto === 'string' && auto.length > 0) return auto;
       return text;
     }
 
@@ -157,6 +175,20 @@ window.__ModuleLoader__.load({
       const t = (key) => zh.panel[String(key).replace(/^panel\./, '')] ?? key;
       const on = useEnabled();
       const Switch = primitives.Switch;
+      const rt = runtime() || {};
+      const autoCount = rt.dict && typeof rt.dict === 'object' ? Object.keys(rt.dict).length : 0;
+      const scanned = typeof rt.scanned === 'number' ? rt.scanned : 0;
+      const translated = typeof rt.translated === 'number' ? rt.translated : 0;
+      const updated = typeof rt.updatedAt === 'number' && rt.updatedAt > 0
+        ? new Date(rt.updatedAt).toLocaleTimeString()
+        : '';
+      const autoLine = autoCount > 0
+        ? t('panel.auto')
+          .replace('{scanned}', String(scanned))
+          .replace('{count}', String(autoCount))
+          .replace('{translated}', String(translated))
+          .replace('{updated}', updated)
+        : t('panel.autoEmpty');
       return h('div', { style: panelStyle },
         h('h2', { style: { margin: '0 0 6px', fontSize: 16, fontWeight: 600 } }, t('panel.title')),
         h('p', { style: { margin: '0 0 16px', fontSize: 13, opacity: 0.72 } }, t('panel.subtitle')),
@@ -168,6 +200,23 @@ window.__ModuleLoader__.load({
           Switch === undefined
             ? h('span', { style: { fontSize: 12, opacity: 0.7 } }, t('panel.unavailable'))
             : h(Switch, { checked: on, label: t('panel.title'), onChange: (next) => writeEnabled(next) })
+        ),
+        h('p', { style: { margin: '14px 0 0', fontSize: 12, opacity: 0.6 } }, autoLine),
+        h('p', { style: { margin: '6px 0 0', fontSize: 12, opacity: 0.6 } }, t('panel.newPlugin')),
+        h('div', { style: { margin: '12px 0 0' } },
+          h('button', {
+            type: 'button',
+            onClick: () => { if (typeof location !== 'undefined') location.reload(); },
+            style: {
+              fontSize: 12,
+              padding: '5px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--dsh-border, rgba(127,127,127,0.3))',
+              background: 'transparent',
+              color: 'inherit',
+              cursor: 'pointer',
+            },
+          }, t('panel.refresh'))
         ),
         h('p', { style: { margin: '14px 0 0', fontSize: 12, opacity: 0.55 } }, t('panel.hint')),
         h('p', { style: { margin: '10px 0 0', fontSize: 11.5, opacity: 0.45 } }, t('panel.author'))
