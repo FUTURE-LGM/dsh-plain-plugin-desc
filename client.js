@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
   "Rebobine até uma mensagem anterior e, opcionalmente, restaure os arquivos do espaço de trabalho.": "把对话回退到之前的某条消息，并恢复当时的文件。",
   "Rembobinez jusqu’à un message antérieur, avec restauration facultative des fichiers de l’espace de travail.": "把对话回退到之前的某条消息，并恢复当时的文件。",
   "Rewind to an earlier message, optionally restoring workspace files.": "把对话回退到之前的某条消息，并恢复当时的文件。",
-  "Rewrites every installed plugin's description as a short plain-Chinese explanation, with an on/off switch. · 把「已安装插件」里的介绍换成中文大白话精简说明，可随时开关。": "把每个插件的功能简介精简翻译成中文大白话，可随时开关。",
+  "Rewrites every installed plugin's description as a short plain-Chinese explanation, translating newly installed plugins automatically, with an on/off switch. · 把「已安装插件」里的介绍换成中文大白话精简说明，新装插件自动补翻，可随时开关。": "把每个插件的功能简介精简翻译成中文大白话，可随时开关。",
   "Spulen Sie zu einer früheren Nachricht zurück und stellen Sie optional Arbeitsbereichsdateien wieder her.": "把对话回退到之前的某条消息，并恢复当时的文件。",
   "Stellen Sie Front-End-Seitenressourcen bereit und verbinden Sie die für die Webanwendung erforderliche laufende Konfiguration.": "DSH 的网页界面基础包。",
   "SurfCore —— QQ × B站合体插件：统一设置窗口、双向脱敏记忆、QQ/B站身份对齐、鱼群保护、可扩展的平台接入层（贴吧预留）与插件接口。": "QQ 和 B站合体插件：一个设置窗、双向记忆、账号对齐。",
@@ -74,7 +74,7 @@ window.__ModuleLoader__.load({
   "在插件页添加“发现”标签页，从你添加的插件索引中浏览和安装插件。": "实验性的插件市场功能包。",
   "基于 P2P 网络，使用端到端加密远程访问 DeepSeek Harness、CodeX、Claude Code、Pi 等工作区，支持Web和移动端。": "用手机或网页安全地远程连这台电脑上的工作区。",
   "把对话回退到更早的消息，可选一并还原工作区文件。": "把对话回退到之前的某条消息，并恢复当时的文件。",
-  "把已安装插件的功能简介精简翻译成中文大白话，可随时开关。": "把每个插件的功能简介精简翻译成中文大白话，可随时开关。",
+  "把已安装插件的功能简介精简翻译成中文大白话，新装插件自动补翻，换电脑也能用，可随时开关。": "把每个插件的功能简介精简翻译成中文大白话，可随时开关。",
   "把微信、飞书、企微、钉钉、QQ、Telegram、WhatsApp、Slack、Discord、Matrix接入DSH。": "把微信、QQ、Telegram、Discord 等聊天软件接进 DSH。",
   "把微信、飞书、企微、钉钉、QQ、Telegram、WhatsApp、Slack、Discord、Matrix接入DSH。 Connect Telegram, WhatsApp, Slack, Discord, Matrix, WeChat, Feishu, WeCom, DingTalk, and QQ to DSH.": "把微信、QQ、Telegram、Discord 等聊天软件接进 DSH。",
   "提供前端页面资源，并连接 Web 应用所需的运行配置。": "DSH 的网页界面基础包。",
@@ -97,9 +97,9 @@ window.__ModuleLoader__.load({
     "unavailable": "当前界面缺少开关组件，精简翻译仍然生效，可在插件管理里停用本插件来关闭。",
     "author": "制作人：老干妈-未来 · 版权所有 © 2026，保留一切权利。",
     "auto": "已自动扫描 {scanned} 个插件包，收录 {count} 条中文简介（本次新译 {translated} 条）。更新于 {updated}。",
-    "autoEmpty": "还没有拿到自动翻译数据：宿主半可能还没扫完，或刚装上插件。点下面「刷新页面」再试一次。",
-    "newPlugin": "新装的插件不用重建字典：刷新页面后会自动联网翻译一次，结果会缓存到本机。",
-    "refresh": "刷新页面"
+    "autoEmpty": "还没有拿到自动翻译数据：宿主半可能还没扫完。点下面「立即同步」再试一次。",
+    "newPlugin": "新装的插件不用重建字典：宿主会监听插件目录，装完几秒内自动补翻；页面每 5 秒同步一次，不用刷新。",
+    "refresh": "立即同步"
   }
 };
     const en = {
@@ -182,16 +182,73 @@ window.__ModuleLoader__.load({
     // ---- runtime dictionary ------------------------------------------------
     // The Host half scans the installed packages on disk and publishes what it
     // found as a global before this module runs. It is what makes a plugin
-    // installed *after* this bundle was built show up in Chinese.
+    // installed *after* this bundle was built show up in Chinese. The Host also
+    // serves the same payload over HTTP, which lets an already open page pick
+    // up a fresh install without a manual reload.
     const RUNTIME_KEY = '__PLAIN_PLUGIN_DESC__';
+    const ROUTE = '/dsh-plain-plugin-desc.json';
+    const POLL_MS = 5000;
+
+    let live = null;
+    let lastStamp = null;
+    let liveDisposer = null;
+    let announceRef = null;
+    const runtimeListeners = new Set();
+
     function runtime() {
+      if (live) return live;
       const value = typeof window === 'undefined' ? undefined : window[RUNTIME_KEY];
       return value && typeof value === 'object' ? value : undefined;
     }
+
     function runtimeDict() {
       const value = runtime();
       const dict = value && value.dict;
       return dict && typeof dict === 'object' ? dict : {};
+    }
+
+    function notifyRuntime() {
+      for (const listener of Array.from(runtimeListeners)) {
+        try {
+          listener();
+        } catch (error) {
+          // One bad subscriber must not stop the others.
+        }
+      }
+    }
+
+    function adopt(payload) {
+      if (!payload || typeof payload !== 'object') return false;
+      if (!payload.dict || typeof payload.dict !== 'object') return false;
+      const stamp = String(payload.updatedAt || 0) + ':' + Object.keys(payload.dict).length;
+      if (stamp === lastStamp) return false;
+      lastStamp = stamp;
+      live = payload;
+      return true;
+    }
+
+    function pull() {
+      if (typeof fetch !== 'function') return Promise.resolve(false);
+      return fetch(ROUTE, { cache: 'no-store', credentials: 'same-origin' })
+        .then((response) => (response && response.ok ? response.json() : null))
+        .then((payload) => adopt(payload))
+        .catch(() => false);
+    }
+
+    // `resolveText` is called while other components render; a fresh dictionary
+    // only shows up after they render again. Registration bumps the locale
+    // revision, which is how late-arriving dictionaries reach mounted outlets.
+    function announce(ctx) {
+      try {
+        if (!ctx || !ctx.locale || typeof ctx.locale.register !== 'function') return;
+        if (liveDisposer) {
+          liveDisposer();
+          liveDisposer = null;
+        }
+        liveDisposer = ctx.locale.register('plain-desc-refresh', 'en-x-r' + Date.now(), {});
+      } catch (error) {
+        // Best effort: polling still keeps the dictionary current.
+      }
     }
 
     // ---- rewrite -----------------------------------------------------------
@@ -278,6 +335,12 @@ window.__ModuleLoader__.load({
       const t = (key) => zh.panel[String(key).replace(/^panel\./, '')] ?? key;
       const on = useEnabled();
       const Switch = primitives.Switch;
+      const [, bump] = React.useState(0);
+      React.useEffect(() => {
+        const off = () => bump((value) => value + 1);
+        runtimeListeners.add(off);
+        return () => runtimeListeners.delete(off);
+      }, []);
       const rt = runtime() || {};
       const autoCount = rt.dict && typeof rt.dict === 'object' ? Object.keys(rt.dict).length : 0;
       const scanned = typeof rt.scanned === 'number' ? rt.scanned : 0;
@@ -309,7 +372,13 @@ window.__ModuleLoader__.load({
         h('div', { style: { margin: '12px 0 0' } },
           h('button', {
             type: 'button',
-            onClick: () => { if (typeof location !== 'undefined') location.reload(); },
+            onClick: () => {
+              const done = (changed) => {
+                if (changed) notifyRuntime();
+                if (changed && announceRef) announceRef();
+              };
+              pull().then(done, () => done(false));
+            },
             style: {
               fontSize: 12,
               padding: '5px 12px',
@@ -329,11 +398,51 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
+        announceRef = () => announce(ctx);
         try {
           installRewrite(ctx);
         } catch (error) {
           console.warn('[' + NS + '] description rewrite could not be installed', error);
         }
+
+        // Keep an already open page current: a newly installed plugin is
+        // translated by the Host within seconds, and this poll picks it up.
+        ctx.effect(() => {
+          let stopped = false;
+          const tick = () => {
+            pull().then((changed) => {
+              if (stopped || !changed) return;
+              notifyRuntime();
+              announce(ctx);
+            }, () => {});
+          };
+          tick();
+          const timer = setInterval(tick, POLL_MS);
+          const wake = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            tick();
+          };
+          if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('focus', wake);
+          }
+          if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('visibilitychange', wake);
+          }
+          return () => {
+            stopped = true;
+            clearInterval(timer);
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+              window.removeEventListener('focus', wake);
+            }
+            if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('visibilitychange', wake);
+            }
+            if (liveDisposer) {
+              liveDisposer();
+              liveDisposer = null;
+            }
+          };
+        });
 
         ctx.slots.inject('plugins.tab', () => ctx.slots.register({
           name: 'plugins.tab',

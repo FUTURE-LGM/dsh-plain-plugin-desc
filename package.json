@@ -1,6 +1,6 @@
 {
   "name": "dsh-plain-plugin-desc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": {
     "name": "老干妈-未来"
   },
@@ -12,7 +12,7 @@
     "chinese",
     "plugin-manager"
   ],
-  "description": "Rewrites every installed plugin's description as a short plain-Chinese explanation, with an on/off switch. · 把「已安装插件」里的介绍换成中文大白话精简说明，可随时开关。",
+  "description": "Rewrites every installed plugin's description as a short plain-Chinese explanation, translating newly installed plugins automatically, with an on/off switch. · 把「已安装插件」里的介绍换成中文大白话精简说明，新装插件自动补翻，可随时开关。",
   "type": "module",
   "exports": {
     ".": "./index.js",

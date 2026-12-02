@@ -79,16 +79,73 @@ window.__ModuleLoader__.load({
     // ---- runtime dictionary ------------------------------------------------
     // The Host half scans the installed packages on disk and publishes what it
     // found as a global before this module runs. It is what makes a plugin
-    // installed *after* this bundle was built show up in Chinese.
+    // installed *after* this bundle was built show up in Chinese. The Host also
+    // serves the same payload over HTTP, which lets an already open page pick
+    // up a fresh install without a manual reload.
     const RUNTIME_KEY = '__PLAIN_PLUGIN_DESC__';
+    const ROUTE = '/dsh-plain-plugin-desc.json';
+    const POLL_MS = 5000;
+
+    let live = null;
+    let lastStamp = null;
+    let liveDisposer = null;
+    let announceRef = null;
+    const runtimeListeners = new Set();
+
     function runtime() {
+      if (live) return live;
       const value = typeof window === 'undefined' ? undefined : window[RUNTIME_KEY];
       return value && typeof value === 'object' ? value : undefined;
     }
+
     function runtimeDict() {
       const value = runtime();
       const dict = value && value.dict;
       return dict && typeof dict === 'object' ? dict : {};
+    }
+
+    function notifyRuntime() {
+      for (const listener of Array.from(runtimeListeners)) {
+        try {
+          listener();
+        } catch (error) {
+          // One bad subscriber must not stop the others.
+        }
+      }
+    }
+
+    function adopt(payload) {
+      if (!payload || typeof payload !== 'object') return false;
+      if (!payload.dict || typeof payload.dict !== 'object') return false;
+      const stamp = String(payload.updatedAt || 0) + ':' + Object.keys(payload.dict).length;
+      if (stamp === lastStamp) return false;
+      lastStamp = stamp;
+      live = payload;
+      return true;
+    }
+
+    function pull() {
+      if (typeof fetch !== 'function') return Promise.resolve(false);
+      return fetch(ROUTE, { cache: 'no-store', credentials: 'same-origin' })
+        .then((response) => (response && response.ok ? response.json() : null))
+        .then((payload) => adopt(payload))
+        .catch(() => false);
+    }
+
+    // `resolveText` is called while other components render; a fresh dictionary
+    // only shows up after they render again. Registration bumps the locale
+    // revision, which is how late-arriving dictionaries reach mounted outlets.
+    function announce(ctx) {
+      try {
+        if (!ctx || !ctx.locale || typeof ctx.locale.register !== 'function') return;
+        if (liveDisposer) {
+          liveDisposer();
+          liveDisposer = null;
+        }
+        liveDisposer = ctx.locale.register('plain-desc-refresh', 'en-x-r' + Date.now(), {});
+      } catch (error) {
+        // Best effort: polling still keeps the dictionary current.
+      }
     }
 
     // ---- rewrite -----------------------------------------------------------
@@ -175,6 +232,12 @@ window.__ModuleLoader__.load({
       const t = (key) => zh.panel[String(key).replace(/^panel\./, '')] ?? key;
       const on = useEnabled();
       const Switch = primitives.Switch;
+      const [, bump] = React.useState(0);
+      React.useEffect(() => {
+        const off = () => bump((value) => value + 1);
+        runtimeListeners.add(off);
+        return () => runtimeListeners.delete(off);
+      }, []);
       const rt = runtime() || {};
       const autoCount = rt.dict && typeof rt.dict === 'object' ? Object.keys(rt.dict).length : 0;
       const scanned = typeof rt.scanned === 'number' ? rt.scanned : 0;
@@ -206,7 +269,13 @@ window.__ModuleLoader__.load({
         h('div', { style: { margin: '12px 0 0' } },
           h('button', {
             type: 'button',
-            onClick: () => { if (typeof location !== 'undefined') location.reload(); },
+            onClick: () => {
+              const done = (changed) => {
+                if (changed) notifyRuntime();
+                if (changed && announceRef) announceRef();
+              };
+              pull().then(done, () => done(false));
+            },
             style: {
               fontSize: 12,
               padding: '5px 12px',
@@ -226,11 +295,51 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
+        announceRef = () => announce(ctx);
         try {
           installRewrite(ctx);
         } catch (error) {
           console.warn('[' + NS + '] description rewrite could not be installed', error);
         }
+
+        // Keep an already open page current: a newly installed plugin is
+        // translated by the Host within seconds, and this poll picks it up.
+        ctx.effect(() => {
+          let stopped = false;
+          const tick = () => {
+            pull().then((changed) => {
+              if (stopped || !changed) return;
+              notifyRuntime();
+              announce(ctx);
+            }, () => {});
+          };
+          tick();
+          const timer = setInterval(tick, POLL_MS);
+          const wake = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            tick();
+          };
+          if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('focus', wake);
+          }
+          if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('visibilitychange', wake);
+          }
+          return () => {
+            stopped = true;
+            clearInterval(timer);
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+              window.removeEventListener('focus', wake);
+            }
+            if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('visibilitychange', wake);
+            }
+            if (liveDisposer) {
+              liveDisposer();
+              liveDisposer = null;
+            }
+          };
+        });
 
         ctx.slots.inject('plugins.tab', () => ctx.slots.register({
           name: 'plugins.tab',

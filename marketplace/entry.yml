@@ -2,6 +2,6 @@ url: https://github.com/FUTURE-LGM/dsh-plain-plugin-desc
 name: FUTURE-LGM/dsh-plain-plugin-desc
 category: ui
 description:
-  en: "Replaces every installed plugin's blurb with one short plain-Chinese sentence, switchable on and off. Made by 老干妈-未来."
-  zh: "把已安装插件的介绍换成一句中文大白话精简说明，可随时开关。制作人：老干妈-未来。"
+  en: "Replaces every installed plugin's blurb with one short plain-Chinese sentence, translating newly installed plugins automatically within seconds. Switchable on and off. Made by 老干妈-未来."
+  zh: "把已安装插件的介绍换成一句中文大白话精简说明，新装插件几秒内自动补翻；可随时开关。制作人：老干妈-未来。"
 tarball: https://github.com/FUTURE-LGM/dsh-plain-plugin-desc/releases/latest/download/dsh-plain-plugin-desc.tgz

@@ -16,26 +16,101 @@
 //
 // Made by 老干妈-未来. Copyright © 2026. All rights reserved.
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, watch } from 'node:fs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const PACKAGE = 'dsh-plain-plugin-desc';
 const GLOBAL_KEY = '__PLAIN_PLUGIN_DESC__';
-const REFRESH_MS = 5 * 60 * 1000;
+const REFRESH_MS = 2 * 60 * 1000;
+const WATCH_DEBOUNCE_MS = 1200;
+const ROUTE_PATH = '/dsh-plain-plugin-desc.json';
 const MAX_PER_SCAN = 40;
 const TRANSLATE_TIMEOUT_MS = 9000;
 const CACHE_LIMIT = 600;
 
 const CJK = /[\u3400-\u9fff]/;
 
-function profileDir() {
-  return process.env.DSH_PROFILE_DIR || join(homedir(), '.dsh', 'profiles', 'desktop');
+// The profile directory is provided by the Host environment on this machine.
+// Other machines may not export DSH_PROFILE_DIR (or may use another profile
+// name), so fall back to the profile that actually contains this bundle.
+let resolvedProfile;
+
+function profileCandidates() {
+  const root = join(homedir(), '.dsh', 'profiles');
+  const list = [];
+  try {
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory()) list.push(join(root, entry.name));
+    }
+  } catch {
+    // No profiles directory yet: the caller creates nothing, scanning is a no-op.
+  }
+  return list;
 }
 
+function profileScore(dir) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  } catch {
+    return -1;
+  }
+  const dependencies = manifest && manifest.dependencies && typeof manifest.dependencies === 'object'
+    ? manifest.dependencies
+    : {};
+  const bundles = manifest && manifest.dsh && manifest.dsh.profile && Array.isArray(manifest.dsh.profile.bundles)
+    ? manifest.dsh.profile.bundles
+    : [];
+  let score = Object.keys(dependencies).length;
+  if (dependencies[PACKAGE]) score += 100;
+  if (bundles.includes(PACKAGE)) score += 100;
+  return score;
+}
+
+function profileDir() {
+  if (resolvedProfile) return resolvedProfile;
+  const fromEnv = process.env.DSH_PROFILE_DIR;
+  if (fromEnv) {
+    resolvedProfile = fromEnv;
+    return resolvedProfile;
+  }
+  let best = '';
+  let bestScore = 0;
+  for (const candidate of profileCandidates()) {
+    const score = profileScore(candidate);
+    if (score > bestScore) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  resolvedProfile = best || join(homedir(), '.dsh', 'profiles', 'desktop');
+  return resolvedProfile;
+}
+
+// Built-in bundles are siblings of the installed dsh package. DSH exports its
+// install directory on some hosts only; derive it from the executable path
+// otherwise so a copy of this bundle on another machine still sees them.
+let resolvedInstall;
+
 function installDir() {
-  return process.env.DSH_INSTALL_DIR || '';
+  if (resolvedInstall !== undefined) return resolvedInstall;
+  const fromEnv = process.env.DSH_INSTALL_DIR;
+  if (fromEnv) {
+    resolvedInstall = fromEnv;
+    return resolvedInstall;
+  }
+  const guesses = [];
+  try {
+    const exeDir = dirname(process.execPath);
+    guesses.push(join(exeDir, 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'));
+    guesses.push(join(exeDir, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'));
+  } catch {
+    // process.execPath unavailable in tests; env is the only source there.
+  }
+  resolvedInstall = guesses.find((guess) => existsSync(guess)) || '';
+  return resolvedInstall;
 }
 
 function cachePath() {
@@ -213,25 +288,49 @@ export function apply(ctx) {
     running: false,
   };
 
+  function payload() {
+    return {
+      dict: state.dict,
+      updatedAt: state.updatedAt,
+      translated: state.translated,
+      reused: state.reused,
+      failed: state.failed,
+      scanned: state.scanned,
+    };
+  }
+
   // The client reads this at apply() time; the row is rebuilt on every page
   // render, so a reload always sees the latest scan.
   ctx.effect(() => {
     const off = ctx.on('webserver/index-inject', (table) => {
-      table.push({
-        kind: 'global',
-        name: GLOBAL_KEY,
-        value: {
-          dict: state.dict,
-          updatedAt: state.updatedAt,
-          translated: state.translated,
-          reused: state.reused,
-          failed: state.failed,
-          scanned: state.scanned,
-        },
-      });
+      table.push({ kind: 'global', name: GLOBAL_KEY, value: payload() });
     });
     return () => {
       if (typeof off === 'function') off();
+    };
+  });
+
+  // Same data over HTTP, so an already-open page can pick up a translation
+  // seconds after a plugin is installed without a reload.
+  ctx.effect(() => {
+    const server = ctx.get('webServer');
+    if (!server || typeof server.register !== 'function') return;
+    const off = server.register({
+      kind: 'exact',
+      path: ROUTE_PATH,
+      resource: async () => new Response(JSON.stringify(payload()), {
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+        },
+      }),
+    });
+    return () => {
+      try {
+        off();
+      } catch {
+        // Already disposed with the Web server.
+      }
     };
   });
 
@@ -284,7 +383,10 @@ export function apply(ctx) {
         // for every language variant of that same description.
         if (chinese) {
           const latin = texts.filter((text) => !CJK.test(text));
-          for (const text of latin) next[text] = chinese;
+          for (const text of latin) {
+            next[text] = chinese;
+            cache[text] = chinese;
+          }
           reused += 1;
           continue;
         }
@@ -332,18 +434,52 @@ export function apply(ctx) {
     }
   }
 
-  // Do not block activation: the first scan runs shortly after startup, then
-  // every five minutes so a plugin installed later is picked up.
+  // Do not block activation. A plugin install rewrites the profile manifest and
+  // adds a directory under node_modules, so watching those two places rescans
+  // within a couple of seconds; the interval is only a safety net for changes
+  // that happen while the watcher is unavailable.
   ctx.effect(() => {
-    const first = setTimeout(() => {
+    let first = setTimeout(() => {
+      first = null;
       void scan();
-    }, 1200);
+    }, 1000);
     const timer = setInterval(() => {
       void scan();
     }, REFRESH_MS);
+    const watchers = [];
+    let pending = null;
+    const kick = () => {
+      if (pending) clearTimeout(pending);
+      pending = setTimeout(() => {
+        pending = null;
+        void scan();
+      }, WATCH_DEBOUNCE_MS);
+    };
+    for (const dir of [profileDir(), join(profileDir(), 'node_modules')]) {
+      const isProfileRoot = dir === profileDir();
+      try {
+        // The scan itself writes the cache and the log into the profile root;
+        // only the profile manifest matters there, or the watcher would trigger
+        // itself forever.
+        watchers.push(watch(dir, { persistent: false }, (event, filename) => {
+          if (isProfileRoot && filename && filename !== 'package.json') return;
+          kick();
+        }));
+      } catch {
+        // Missing directory or an unsupported platform: the interval still runs.
+      }
+    }
     return () => {
-      clearTimeout(first);
+      if (first) clearTimeout(first);
       clearInterval(timer);
+      if (pending) clearTimeout(pending);
+      for (const watcher of watchers) {
+        try {
+          watcher.close();
+        } catch {
+          // Already closed.
+        }
+      }
     };
   });
 }

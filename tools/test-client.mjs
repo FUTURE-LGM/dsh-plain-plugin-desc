@@ -194,5 +194,53 @@ check('switch on persisted', cookieJar.get(COOKIE_KEY), '1');
 for (const dispose of disposers2.reverse()) dispose();
 check('cleanup restores resolveText', locale2.resolveText(KEY), KEY);
 
+// Live route: a page that was loaded before a plugin was installed learns the
+// new description from the Host route without a reload.
+const LIVE_KEY = 'A plugin installed while the page stayed open.';
+const LIVE_CN = '页面开着时新装的插件说明。';
+globalThis.fetch = () => Promise.resolve({
+  ok: true,
+  json: () => Promise.resolve({
+    dict: { [LIVE_KEY]: LIVE_CN },
+    updatedAt: 777,
+    translated: 1,
+    scanned: 1,
+  }),
+});
+globalThis.window.__PLAIN_PLUGIN_DESC__ = undefined;
+const captured3 = { spec: null };
+globalThis.window.__ModuleLoader__.load = (spec) => { captured3.spec = spec; };
+const run3 = new Function('window', 'document', source);
+run3(globalThis.window, globalThis.document);
+const mod3 = captured3.spec.factory((name) => {
+  if (name === 'react') return React;
+  if (name === '@deepseek-ai/dsh-client-ui-primitives') return primitives;
+  throw new Error(`unexpected require: ${name}`);
+});
+const disposers3 = [];
+const ctx3 = {
+  locale: {
+    resolveText(text) {
+      return typeof text === 'string' ? text : (text && text.en) || '';
+    },
+    register() {
+      return () => {};
+    },
+    bind() {
+      return (key) => key;
+    },
+  },
+  effect(fn) {
+    const dispose = fn();
+    disposers3.push(typeof dispose === 'function' ? dispose : () => {});
+    return dispose;
+  },
+  slots: { inject: (_s, fn) => fn(), register: (options) => options },
+};
+mod3.apply(ctx3);
+await new Promise((resolve) => setTimeout(resolve, 50));
+check('live route translates a plugin installed after load', ctx3.locale.resolveText(LIVE_KEY), LIVE_CN);
+for (const dispose of disposers3.reverse()) dispose();
+
 console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
