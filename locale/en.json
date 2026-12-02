@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "title": "Concise plugin translations",
+    "description": "Translate each installed plugin's description into one concise plain-Chinese sentence, with an on/off switch.",
+    "detail": "docs/DETAIL.md"
+  },
+  "nav": "Concise plugin translations",
+  "panel": {
+    "title": "Concise plugin translations",
+    "subtitle": "Replaces the hard-to-read blurb on each plugin card with one plain Chinese sentence saying what it actually does.",
+    "on": "On: plugin cards show concise Chinese translations.",
+    "off": "Off: plugin cards show their original descriptions.",
+    "hint": "Switch back to the Installed list to see the change (the list re-reads descriptions when it mounts). The switch is remembered across restarts.",
+    "example": "Example: dsh-context becomes \"see what your context is made of and how many tokens it uses\".",
+    "unavailable": "The switch component is missing in this build; the translation is still on — disable this plugin in Plugins to turn it off.",
+    "author": "Author: 老干妈-未来 (Lao Gan Ma - Future) · Copyright © 2026. All rights reserved."
+  }
+}

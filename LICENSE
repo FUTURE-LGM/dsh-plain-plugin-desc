@@ -1,0 +1,32 @@
+本作品：dsh-plain-plugin-desc（中文名「插件功能精简翻译」）
+
+制作人 / 作者 / 版权所有者：老干妈-未来（Lao Gan Ma · Future）
+Copyright © 2026 老干妈-未来. All rights reserved.
+
+一、权利归属
+本插件的创意、设计与全部源代码（含 client.js、构建脚本、字典文案）的著作权归
+老干妈-未来 所有，并依《中华人民共和国著作权法》及国际著作权公约自动受到保护。
+"制作人：老干妈-未来" 这一署名不得被删除、遮挡或替换。
+
+二、允许
+1. 在 DeepSeek Harness 中安装、启用、停用本插件，包括经由插件市场安装。
+2. 为自用目的阅读本插件的源代码。
+
+三、需事先取得书面许可
+1. 复制、修改、翻译、改编本插件，或基于本插件创作衍生作品。
+2. 再分发、转售、打包进其他产品或插件合集。
+3. 任何商业用途。
+4. 去除或修改作者署名、版权声明、本许可文件。
+
+四、免责
+本插件按"现状"提供，不对因使用或无法使用本插件造成的任何损失承担责任。
+
+五、说明
+本许可属于"保留所有权利"的专有许可，不是开源许可。若需在保留署名与版权的前提下
+允许他人自由使用，可另行换成 MIT 等许可，但署名与版权行必须保留。
+
+English summary
+This plugin is proprietary software. Copyright © 2026 Lao Gan Ma · Future.
+All rights reserved. You may install and use it inside DeepSeek Harness.
+Copying, modifying, redistributing, sublicensing, or commercial use requires
+prior written permission. Attribution must not be removed.

@@ -1,0 +1,46 @@
+{
+  "name": "dsh-plain-plugin-desc",
+  "version": "1.0.0",
+  "author": {
+    "name": "老干妈-未来"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "locale",
+    "chinese",
+    "plugin-manager"
+  ],
+  "description": "Rewrites every installed plugin's description as a short plain-Chinese explanation, with an on/off switch. · 把「已安装插件」里的介绍换成中文大白话精简说明，可随时开关。",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "tools",
+    "README.md",
+    "AUTHORS.md",
+    "LICENSE",
+    "PUBLISH.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}

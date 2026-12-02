@@ -1,0 +1,63 @@
+# dsh-plain-plugin-desc · 插件功能精简翻译
+
+> 制作人：**老干妈-未来** · 版权所有 © 2026 · 保留所有权利
+
+把「插件」页面 →「已安装」里每张插件卡片上那句难懂的外文介绍，换成一句中文大白话：这个插件大概是干嘛的。
+
+## 用法
+
+装好后打开 插件页面，已安装列表里的插件介绍就会变成中文一句话说明。
+
+- **总开关**：插件页面顶部多了一个 **「插件功能精简翻译」** 标签页，里面有一个开关。关掉后回到「已安装」列表，介绍恢复原文。
+- 开关状态会记住（Cookie + localStorage），重开界面也保持。
+- 也可以直接在已安装列表里停用本插件，效果等同于关闭。
+
+## 覆盖范围
+
+- 已安装列表和插件详情页里的介绍都会被改写；插件市场卡片上如果出现完全相同的原文，也会一并改写。
+- 目前收录了本机已安装的 19 个插件/基础包；新装的插件如果没收录，会原样显示它的介绍，不会乱翻。
+- 字典按「插件包名 → 中文一句话」维护在 `tools/summaries.mjs`。
+
+## 重新生成字典
+
+机器上装了新插件后，把它的包名和中文一句话加进 `tools/summaries.mjs`，然后运行：
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE = '1'
+& $env:DSH_NODE_EXECUTABLE tools/build.mjs
+```
+
+构建脚本会读取每个包真实的 `locale/*.json` 与 `package.json` 描述，把所有语言版本都映射到同一句中文，生成 `client.js`。缺包时会打印未覆盖清单。
+
+离线自检（不需要打开界面）：
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE = '1'
+& $env:DSH_NODE_EXECUTABLE tools/test-client.mjs
+```
+
+## 结构
+
+- `client.js`：唯一运行时入口（生成产物）。包住 `ctx.locale.resolveText` 这一个渲染取词出口，只替换命中的描述字符串；不碰 DOM。
+- `index.js`：Host 半，无事可做。
+- `cordis.patch.yml`：把插件插进 profile。
+- `locale/{zh,en}.json`：本插件自己的卡片标题与开关页文案。
+- `tools/`：字典源 `summaries.mjs`、模板 `client.template.js`、构建 `build.mjs`、自检 `test-client.mjs`。
+
+## 安装
+
+- 本机开发态：`plugin_manager install_bundle` 指向本目录（已装好，profile 里是一条 `link:` 依赖）。
+- 市场态：从插件市场安装后，插件页顶部标签栏会出现「插件功能精简翻译」页签。
+
+## 署名与版权
+
+- 制作人 / 作者 / 版权所有者：**老干妈-未来**（Lao Gan Ma · Future）
+- 版权：Copyright © 2026 老干妈-未来，保留所有权利。
+- 许可：专有许可，允许在 DeepSeek Harness 内安装使用；复制、修改、再分发、商业使用需事先书面许可。全文见 [LICENSE](./LICENSE)，署名见 [AUTHORS.md](./AUTHORS.md)。
+- 界面开关页底部也带一行「制作人：老干妈-未来 · 版权所有 © 2026」，删不掉。
+
+## 上架插件市场
+
+见 [PUBLISH.md](./PUBLISH.md)。一句话：插件市场（dshmarket）的目录来自社区索引
+`awesome-dsh-plugin`，收录方式是在该仓库提一个 `data/plugins/<owner>__<repo>.yml` 的 PR，
+审核通过后市场里就能搜到，不用单独投稿给市场。
